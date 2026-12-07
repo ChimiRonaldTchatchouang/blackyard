@@ -2,6 +2,8 @@ import { db, getMeta, setMeta, SYNC_TABLES } from './db';
 import { supabase } from './supabase';
 import { IS_DEMO } from './config';
 import type { Alert, OutboxEntry, Profile } from './types';
+
+const RECENT_DAYS = 3;
 import { notifyAlert } from './notify';
 
 /**
@@ -33,8 +35,11 @@ export async function writeRows(entries: { table: string; mode: 'insert' | 'upse
   scheduleSync(300);
 }
 
-let onSignedOut: (() => void) | null = null;
-export const setSignedOutHandler = (fn: () => void) => (onSignedOut = fn);
+/** Appelé après chaque récupération : vérifie par ex. qu'un caissier n'a pas été désactivé (RG11) */
+let afterPull: (() => Promise<void>) | null = null;
+export const setAfterPull = (fn: () => Promise<void>) => (afterPull = fn);
+let onDeviceRevoked: (() => void) | null = null;
+export const setDeviceRevokedHandler = (fn: () => void) => (onDeviceRevoked = fn);
 
 const isNetworkError = (msg: string) => /fetch|network|failed to fetch|load failed|timeout/i.test(msg);
 
@@ -80,15 +85,18 @@ async function pushOutbox() {
 
 async function pull(isManager: boolean, myId: string) {
   if (!supabase) return;
-  const pendingKeys = new Set((await db.outbox.toArray()).map((e) => `${e.table}:${String(e.row.id ?? e.row.product_id)}`));
+  const keyOf = (table: string) => SYNC_TABLES.find((t) => t.name === table)?.key ?? 'id';
+  const pendingKeys = new Set((await db.outbox.toArray()).map((e) => `${e.table}:${String(e.row[keyOf(e.table)])}`));
+  const since = new Date(Date.now() - RECENT_DAYS * 86400000).toISOString();
   const firstRun = !(await getMeta<string>('pull:alerts', ''));
 
   for (const t of SYNC_TABLES) {
     if (t.managerOnly && !isManager) continue;
     let cursor = await getMeta<string>(`pull:${t.name}`, '1970-01-01T00:00:00Z');
     for (;;) {
-      const { data, error } = await supabase
-        .from(t.name).select('*').gte('synced_at', cursor).order('synced_at', { ascending: true }).limit(1000);
+      let query = supabase.from(t.name).select('*').gte('synced_at', cursor);
+      if (t.recentCol && !isManager) query = query.gte(t.recentCol, since);
+      const { data, error } = await query.order('synced_at', { ascending: true }).limit(1000);
       if (error) throw new Error(error.message);
       if (!data?.length) break;
       const fresh = data.filter((r) => !pendingKeys.has(`${t.name}:${String(r[t.key])}`));
@@ -102,9 +110,10 @@ async function pull(isManager: boolean, myId: string) {
     }
   }
 
-  // RG11 : compte désactivé → déconnexion
+  // Compte d'activation désactivé dans Supabase → téléphone à réactiver (les données restent)
   const me = (await db.profiles.get(myId)) as Profile | undefined;
-  if (me && !me.active) onSignedOut?.();
+  if (me && !me.active) onDeviceRevoked?.();
+  await afterPull?.();
 }
 
 async function announceAlerts(alerts: Alert[], silent: boolean) {
@@ -142,9 +151,10 @@ export async function syncNow(): Promise<void> {
       const msg = (e as Error).message;
       syncState.lastError = msg;
       if (msg === 'Session expirée' && navigator.onLine) {
-        // Tentative de renouvellement ; si le compte est banni (désactivé), on déconnecte
+        // Tentative de renouvellement ; en cas d'échec, le téléphone continue hors ligne
+        // et demande au gérant de le réactiver. Aucune donnée n'est perdue.
         const { error } = await supabase.auth.refreshSession();
-        if (error && !isNetworkError(error.message)) onSignedOut?.();
+        if (error && !isNetworkError(error.message)) onDeviceRevoked?.();
       }
     } finally {
       syncState.syncing = false;
@@ -163,9 +173,10 @@ export function scheduleSync(delay = 1000) {
 }
 
 let stopFns: (() => void)[] = [];
-export function startSync(user: { id: string; role: string }) {
+/** La synchro tourne dès que le téléphone est activé, même quand personne n'est connecté */
+export function startSync(device: { authId: string; mode: 'gerant' | 'caisse' }) {
   stopSync();
-  current = { id: user.id, isManager: user.role === 'gerant' };
+  current = { id: device.authId, isManager: device.mode === 'gerant' };
   if (IS_DEMO || !supabase) return;
   const onOnline = () => { syncState.online = true; emit(); scheduleSync(200); };
   const onOffline = () => { syncState.online = false; emit(); };

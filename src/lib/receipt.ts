@@ -1,4 +1,4 @@
-import { BUSINESS } from './config';
+import type { ReceiptSettings } from './settings';
 import { dateTime, num } from './format';
 import { PAYMENTS } from './types';
 import type { Order, OrderItem } from './types';
@@ -21,28 +21,29 @@ const wrapCenter = (s: string, w = WIDTH) => {
   return out.map((l) => center(l, w));
 };
 
-export function receiptLines(order: Order, items: OrderItem[], w = WIDTH): string[] {
+export function receiptLines(order: Order, items: OrderItem[], b: ReceiptSettings): string[] {
+  const w = b.width || WIDTH;
   const pay = PAYMENTS.find((p) => p.id === order.payment)?.label ?? '-';
   const lines = [
-    center(BUSINESS.name, w), center(BUSINESS.tagline, w), center(BUSINESS.phone, w), '-'.repeat(w),
+    ...wrapCenter(b.name, w), ...wrapCenter(b.tagline, w), ...wrapCenter(b.phone, w), '-'.repeat(w),
     `Reçu n° ${order.number}`, dateTime(order.paid_at ?? order.created_at), `Client : ${order.customer_name}`, '-'.repeat(w)
   ];
   for (const i of items) {
     lines.push(i.product_name.slice(0, w));
     lines.push(pad(`  ${i.qty} x ${num(i.unit_price)}`, num(i.qty * i.unit_price), w));
   }
-  lines.push('-'.repeat(w), pad('TOTAL', `${num(order.total)} FCFA`, w), pad('Paiement', pay, w), pad('Serveur', order.user_name, w), '', ...wrapCenter(BUSINESS.thanks, w));
+  lines.push('-'.repeat(w), pad('TOTAL', `${num(order.total)} FCFA`, w), pad('Paiement', pay, w), pad('Serveur', order.user_name, w), '', ...wrapCenter(b.thanks, w));
   return lines;
 }
 
 /** Texte pour WhatsApp (S10) — lien wa.me, sans pièce jointe */
-export function receiptWhatsApp(order: Order, items: OrderItem[]): string {
+export function receiptWhatsApp(order: Order, items: OrderItem[], b: ReceiptSettings): string {
   const pay = PAYMENTS.find((p) => p.id === order.payment)?.label ?? '-';
   return [
-    `*${BUSINESS.name}*`, BUSINESS.tagline, BUSINESS.phone, '',
+    `*${b.name}*`, b.tagline, b.phone, '',
     `Reçu n° ${order.number}`, dateTime(order.paid_at ?? order.created_at), `Client : ${order.customer_name}`, '',
     ...items.map((i) => `${i.qty} × ${i.product_name} (${num(i.unit_price)}) = ${num(i.qty * i.unit_price)} FCFA`), '',
-    `*TOTAL : ${num(order.total)} FCFA*`, `Paiement : ${pay}`, `Serveur : ${order.user_name}`, '', BUSINESS.thanks
+    `*TOTAL : ${num(order.total)} FCFA*`, `Paiement : ${pay}`, `Serveur : ${order.user_name}`, '', b.thanks
   ].join('\n');
 }
 
@@ -51,7 +52,7 @@ export function escposBytes(lines: string[]): Uint8Array {
   const ascii = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '');
   const out: number[] = [0x1b, 0x40]; // initialiser
   lines.forEach((l, idx) => {
-    if (idx === 0) out.push(0x1b, 0x45, 0x01, 0x1d, 0x21, 0x11); // gras + double taille pour le nom
+    if (idx === 0) out.push(0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01); // gras + double hauteur pour le nom
     for (const ch of ascii(idx === 0 ? l.trim() : l)) out.push(ch.charCodeAt(0));
     out.push(0x0a);
     if (idx === 0) out.push(0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00);

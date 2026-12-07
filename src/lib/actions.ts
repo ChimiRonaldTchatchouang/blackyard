@@ -2,7 +2,7 @@ import { db, getMeta, setMeta } from './db';
 import { writeRows } from './sync';
 import { nowIso, uuid, fcfa } from './format';
 import { BEER_CATEGORY } from './types';
-import type { Alert, CashSession, LogEntry, Order, OrderItem, Payment, Product, Profile, StockMovement } from './types';
+import type { Alert, CashSession, LogEntry, Order, OrderItem, Payment, Product, SessionUser as Profile, StockMovement } from './types';
 import { getUser } from './auth';
 import { notifyAlert } from './notify';
 import { IS_DEMO } from './config';
@@ -245,6 +245,32 @@ export async function stockEntry(lines: { product: Product; qty: number }[]) {
       row: { id: uuid(), product_id: l.product.id, qty: l.qty, kind: 'entree', order_id: null, user_id: u.id, created_at: t }
     })),
     logRow('stock', `Entrée en stock : ${valid.map((l) => `${l.qty} × ${l.product.name}`).join(', ')}`, u)
+  ]);
+}
+
+/** Inventaire : le gérant saisit la quantité réellement comptée, l'écart devient un ajustement */
+export async function stockAdjust(lines: { product: Product; counted: number }[]) {
+  const u = me();
+  const stock = await stockMap();
+  const t = nowIso();
+  const diffs = lines.map((l) => ({ ...l, diff: l.counted - (stock.get(l.product.id) ?? 0) })).filter((l) => l.diff !== 0);
+  if (!diffs.length) throw new Error('Aucun écart : le stock est déjà juste');
+  await writeRows([
+    ...diffs.map((l) => ({
+      table: 'stock_movements', mode: 'insert' as const,
+      row: { id: uuid(), product_id: l.product.id, qty: l.diff, kind: 'ajustement', order_id: null, user_id: u.id, created_at: t }
+    })),
+    logRow('stock', `Inventaire : ${diffs.map((l) => `${l.product.name} ${l.diff > 0 ? '+' : ''}${l.diff} (compté ${l.counted})`).join(', ')}`, u)
+  ]);
+  return diffs.length;
+}
+
+export async function saveSettings(values: Record<string, unknown>) {
+  const u = me();
+  const t = nowIso();
+  await writeRows([
+    ...Object.entries(values).map(([key, value]) => ({ table: 'settings', mode: 'upsert' as const, row: { key, value, updated_at: t } })),
+    logRow('reglages', 'Réglages du reçu modifiés', u)
   ]);
 }
 

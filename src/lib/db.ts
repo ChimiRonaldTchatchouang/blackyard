@@ -1,12 +1,14 @@
 import Dexie, { Table } from 'dexie';
 import type {
   Alert, CashSession, LogEntry, Meta, Order, OrderItem, OrderItemCost, OutboxEntry,
-  Product, ProductCost, Profile, StockMovement
+  Product, ProductCost, Profile, Setting, Staff, StockMovement
 } from './types';
 
 /** Copie locale complète des données : l'application lit et écrit toujours ici d'abord */
 class BlackYardDB extends Dexie {
   profiles!: Table<Profile, string>;
+  staff!: Table<Staff, string>;
+  settings!: Table<Setting, string>;
   products!: Table<Product, string>;
   product_costs!: Table<ProductCost, string>;
   stock_movements!: Table<StockMovement, string>;
@@ -37,20 +39,24 @@ class BlackYardDB extends Dexie {
       rejected: '++seq',
       meta: 'key'
     });
+    this.version(2).stores({ staff: 'id, login, active', settings: 'key' });
   }
 }
 
 export const db = new BlackYardDB();
 
 /** Clé primaire de chaque table synchronisée, et tables réservées au gérant */
-export const SYNC_TABLES: { name: string; key: string; managerOnly?: boolean }[] = [
+export const SYNC_TABLES: { name: string; key: string; managerOnly?: boolean; recentCol?: string }[] = [
   { name: 'profiles', key: 'id' },
+  { name: 'staff', key: 'id' },
+  { name: 'settings', key: 'key' },
   { name: 'products', key: 'id' },
   { name: 'product_costs', key: 'product_id', managerOnly: true },
   { name: 'stock_movements', key: 'id' },
-  { name: 'cash_sessions', key: 'id' },
-  { name: 'orders', key: 'id' },
-  { name: 'order_items', key: 'id' },
+  // Sur un téléphone de caisse, on ne télécharge que l'activité récente (téléphone léger)
+  { name: 'cash_sessions', key: 'id', recentCol: 'opened_at' },
+  { name: 'orders', key: 'id', recentCol: 'created_at' },
+  { name: 'order_items', key: 'id', recentCol: 'created_at' },
   { name: 'order_item_costs', key: 'order_item_id', managerOnly: true },
   { name: 'alerts', key: 'id', managerOnly: true },
   { name: 'logs', key: 'id', managerOnly: true }

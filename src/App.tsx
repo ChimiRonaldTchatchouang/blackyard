@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { bootAuth, useUser } from './lib/auth';
+import { bootAuth, deviceNeedsReactivation, useDevice, useUser } from './lib/auth';
 import { db } from './lib/db';
 import { Logo, Toaster } from './components/ui';
 import Login from './screens/Login';
@@ -12,6 +12,7 @@ import ManagerApp from './screens/ManagerApp';
 export default function App() {
   const [ready, setReady] = useState(false);
   const user = useUser();
+  const device = useDevice();
 
   useEffect(() => {
     const start = Date.now();
@@ -22,7 +23,12 @@ export default function App() {
   return (
     <>
       <Toaster />
-      {!user ? <Login /> : user.role === 'gerant' ? <ManagerApp user={user} /> : <ServerApp userId={user.id} />}
+      {device && deviceNeedsReactivation() && (
+        <div className="bg-wait px-4 py-2 text-center text-xs font-semibold text-black">
+          Synchronisation suspendue : le gérant doit réactiver ce téléphone (Gestion → Téléphone). Les ventes restent enregistrées.
+        </div>
+      )}
+      {!user || !device ? <Login /> : user.role === 'gerant' ? <ManagerApp user={user} /> : <ServerApp userId={user.id} />}
     </>
   );
 }

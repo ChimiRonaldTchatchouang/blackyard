@@ -94,11 +94,8 @@ export default function SaleScreen({ session, onCloseCash }: { session: CashSess
 
       <Modal open={menu} onClose={() => setMenu(false)} title="Menu">
         <Btn big variant="warn" className="mb-3 w-full" onClick={() => { setMenu(false); onCloseCash(); }}>Fermer la caisse</Btn>
-        <Btn big variant="ghost" className="w-full" onClick={async () => {
-          if (navigator.onLine === false && (await db.outbox.count()) > 0 && !confirm('Des ventes ne sont pas encore envoyées. Elles resteront sur ce téléphone. Se déconnecter quand même ?')) return;
-          setMenu(false);
-          await logout();
-        }}>Se déconnecter</Btn>
+        <Btn big variant="ghost" className="w-full" onClick={async () => { setMenu(false); await logout(); }}>Se déconnecter</Btn>
+        <p className="mt-3 text-center text-xs text-gray-400">Votre caisse reste ouverte. Les ventes non envoyées partiront dès le retour d'Internet.</p>
       </Modal>
     </div>
   );

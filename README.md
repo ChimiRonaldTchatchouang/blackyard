@@ -15,17 +15,33 @@ Réalisé par Nextiaa — Ronald Chimi.
 | Serveur, comptes, base | Supabase (Postgres, Auth, Realtime, Edge Functions) | 500 Mo de base, 50 000 utilisateurs actifs/mois |
 | Hébergement | Vercel (déploiement auto depuis GitHub) | Hobby |
 
-## Comment marche le hors ligne
+## Comment marche le hors ligne (sans ambiguïté)
 
-1. Au premier lancement (avec Internet), le téléphone télécharge l'application et toutes les données.
-2. Ensuite, **chaque action s'écrit d'abord sur le téléphone** (IndexedDB) et dans une file d'envoi.
-3. Dès que le réseau revient, la file part au serveur dans l'ordre, puis le téléphone récupère
-   les changements des autres (temps réel + vérification toutes les 30 s).
-4. Le stock n'est jamais « écrasé » : c'est la somme des mouvements (entrées, ventes).
-   Deux serveurs hors ligne en même temps ne peuvent donc pas se contredire.
-5. Les identifiants sont créés sur le téléphone : renvoyer deux fois une vente ne crée pas de doublon.
+**Deux niveaux, deux règles simples :**
 
-Le badge en haut de l'écran indique : *À jour*, *Hors ligne · N en attente*, *Synchro…*.
+| | Quand | Internet ? |
+|---|---|---|
+| **Activer le téléphone** | Une seule fois par téléphone | Oui, une fois |
+| **Se connecter (gérant ou caissier)** | Chaque jour | **Non, jamais** |
+| **Vendre, encaisser, fermer la caisse** | Toute la journée | **Non** |
+| **Créer / désactiver un caissier, changer un mot de passe** | Quand le gérant veut | **Non** |
+| **Produits, prix, stock, inventaire, réglages du reçu** | Quand le gérant veut | **Non** |
+| **Envoi des données au serveur** | Automatique dès qu'il y a du réseau | — |
+
+- On active un téléphone avec l'un des **deux comptes d'activation** : le compte **gérant** (téléphone du gérant, accès complet)
+  ou le compte **caisse** (téléphones des serveurs, vente uniquement). Le téléphone reste activé.
+- Les **caissiers** sont créés par le gérant dans l'application (Gestion → Caissiers). Leur mot de passe est haché
+  (PBKDF2) et vérifié sur le téléphone : la connexion marche sans réseau.
+  Un caissier créé hors ligne peut se connecter tout de suite sur le téléphone du gérant, et sur un téléphone de caisse
+  dès que les deux téléphones ont vu Internet une fois.
+- Chaque action s'écrit d'abord sur le téléphone, puis part au serveur dans l'ordre dès que le réseau revient.
+  La synchronisation continue **même quand personne n'est connecté** : se déconnecter ne perd rien.
+- Le stock est la somme des mouvements (entrées, ventes, inventaires) : deux téléphones hors ligne ne peuvent pas se contredire.
+- Renvoyer deux fois une vente ne crée pas de doublon ; une commande payée ne peut plus être modifiée (verrou côté serveur).
+- Un caissier désactivé est refusé à la connexion et déconnecté à la synchronisation suivante (RG11).
+- Changer de compte d'activation ou effacer un téléphone est **refusé tant que des ventes ne sont pas envoyées**.
+
+Le badge en haut indique : *À jour*, *Hors ligne · N en attente*, *Synchro…*. Le détail est dans Gestion → Téléphone.
 
 ## Lancer en mode démo (sans serveur)
 
@@ -34,26 +50,25 @@ npm install
 npm run dev
 ```
 Sans fichier `.env`, l'application démarre en **mode démo** avec des boissons d'exemple.
-Comptes : `gerant@blackyard.cm` / `serveur@blackyard.cm` / `serveur2@blackyard.cm`, mot de passe `123456`.
+Comptes : gérant `gerant@blackyard.cm` / `123456` ; caissiers `aicha` / `1234` et `junior` / `1234`.
 Utile pour présenter les écrans au client (phase « maquettes cliquables »).
 
 ## Mise en production
 
-### 1. Supabase
-1. Créer un projet sur supabase.com (région la plus proche : Europe).
+### 1. Supabase (15 min, tout dans le navigateur)
+1. Créer un projet sur supabase.com (région Europe).
 2. **SQL Editor** → coller et exécuter `supabase/migrations/001_init.sql`.
-3. **Authentication → Providers → Email** : désactiver « Allow new users to sign up » (RG10 : personne ne crée de compte depuis l'application).
-4. Créer le compte du gérant : **Authentication → Users → Add user** (e-mail + mot de passe, cocher *Auto confirm*), puis dans SQL Editor :
+3. **Authentication → Providers → Email** : désactiver « Allow new users to sign up ».
+4. **Authentication → Users → Add user** (cocher *Auto confirm*) : créer les **deux comptes d'activation**,
+   par ex. `gerant@blackyard.cm` et `caisse@blackyard.cm`, avec des mots de passe solides.
+5. **SQL Editor** :
    ```sql
    insert into profiles (id, name, email, role)
-   select id, 'Nom du gérant', email, 'gerant' from auth.users where email = 'gerant@exemple.com';
+     select id, 'Le Boss', email, 'gerant' from auth.users where email = 'gerant@blackyard.cm';
+   insert into profiles (id, name, email, role)
+     select id, 'Caisse Black Yard', email, 'caisse' from auth.users where email = 'caisse@blackyard.cm';
    ```
-5. Déployer la fonction de gestion des comptes serveurs :
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref VOTRE_REF
-   npx supabase functions deploy admin-users
-   ```
+Aucune fonction serveur à déployer, aucune ligne de commande.
 
 ### 2. Variables d'environnement
 Copier `.env.example` en `.env` et renseigner `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`
@@ -64,8 +79,11 @@ Pousser le dépôt sur GitHub, l'importer dans Vercel (framework : Vite), ajoute
 d'environnement. Chaque `git push` redéploie automatiquement.
 
 ### 4. Installer sur les téléphones Android
-Ouvrir l'adresse Vercel dans Chrome → menu ⋮ → **Installer l'application**.
-L'icône apparaît sur l'écran d'accueil et l'application s'ouvre en plein écran, même sans réseau.
+1. Ouvrir l'adresse Vercel dans Chrome → menu ⋮ → **Installer l'application**.
+2. Ouvrir l'application (avec Internet) et **activer le téléphone** : compte gérant sur le téléphone du boss,
+   compte caisse sur chaque téléphone de serveur.
+3. Le gérant crée les caissiers (Gestion → Caissiers) et donne à chacun son identifiant et son mot de passe.
+4. Laisser chaque téléphone de caisse voir Internet une fois pour recevoir les comptes. Ensuite, tout marche sans réseau.
 
 Pour livrer un **APK** (comme prévu au cahier des charges) : passer l'adresse dans pwabuilder.com →
 Android → télécharger l'APK (enveloppe « TWA » de la PWA, mise à jour automatique avec chaque déploiement).
@@ -84,17 +102,17 @@ Pour la recevoir même application fermée (Web Push) :
 - **Imprimante Bluetooth classique** (la plupart des 58 mm bon marché) : installer l'application gratuite
   **RawBT** sur le téléphone, l'appairer une fois avec l'imprimante, puis utiliser le bouton *Via RawBT*.
 - Sinon : *Impression système*.
-La largeur est réglée pour une 58 mm (32 caractères) dans `src/lib/receipt.ts` ; passer `WIDTH` à 48 pour une 80 mm.
+Largeur 58 mm ou 80 mm : Gestion → Reçu.
 
 ## Personnalisation
 - Couleurs du Black Yard : `tailwind.config.js` (couleur `brand`).
-- Nom, téléphone et message du reçu : `src/lib/config.ts`.
+- Nom, téléphone, message du reçu et largeur d'imprimante : dans l'application (Gestion → Reçu).
 - Icônes : `public/icon-192.png`, `public/icon-512.png`.
 
 ## Correspondance avec le cahier des charges
 | Exigence | Où |
 |---|---|
-| G1–G8 (gérant) | `src/screens/ManagerApp.tsx`, `src/screens/Manage.tsx` |
+| G1–G8 (gérant) | `src/screens/ManagerApp.tsx`, `src/screens/Manage.tsx`, comptes : `src/lib/admin.ts`, `src/lib/auth.ts` |
 | S1–S11 (serveur) | `src/screens/CashScreen.tsx`, `SaleScreen.tsx`, `ReceiptView.tsx` |
 | RG1–RG13 | `src/lib/actions.ts` (règles) + `supabase/migrations/001_init.sql` (droits côté serveur) |
 | Hors ligne / synchro | `src/lib/db.ts`, `src/lib/sync.ts`, `src/sw.ts` |
@@ -103,5 +121,5 @@ La largeur est réglée pour une 58 mm (32 caractères) dans `src/lib/receipt.ts
 - **Stock de bières partagé** entre tous les serveurs (un seul stock pour le snack).
 - **Fermeture de caisse** : impossible tant qu'il reste des commandes en cours (à facturer ou annuler).
 - Le serveur ne voit **ni le stock théorique, ni les espèces attendues** : sinon le comptage n'aurait plus de valeur.
-- La **première connexion** d'un téléphone demande Internet ; ensuite la session reste ouverte hors ligne jusqu'à déconnexion.
-- Si un serveur se déconnecte avec des ventes non envoyées, elles restent sur le téléphone ; un autre compte ne peut pas s'y connecter avant qu'elles soient parties.
+- Seule l'**activation** d'un téléphone demande Internet ; les connexions des personnes n'en demandent jamais.
+- Téléphone de caisse perdu : changer le mot de passe du compte caisse dans Supabase, puis réactiver les autres téléphones de caisse (Gestion → Téléphone ou écran d'activation).

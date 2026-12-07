@@ -1,8 +1,15 @@
 export type Role = 'gerant' | 'serveur';
+export type DeviceMode = 'gerant' | 'caisse';
 export type Payment = 'especes' | 'om' | 'momo';
 export type OrderStatus = 'en_attente' | 'payee' | 'annulee';
 
-export interface Profile { id: string; name: string; email: string; role: Role; active: boolean; created_at: string; synced_at?: string }
+/** Compte Supabase qui active un téléphone (gérant ou caisse) */
+export interface Profile { id: string; name: string; email: string; role: DeviceMode; active: boolean; created_at: string; synced_at?: string }
+/** Caissier / serveur créé par le gérant ; mot de passe vérifié sur le téléphone */
+export interface Staff { id: string; name: string; login: string; role: 'serveur'; pass_hash: string; pass_salt: string; active: boolean; created_at: string; updated_at: string; synced_at?: string }
+/** Personne connectée sur le téléphone */
+export interface SessionUser { id: string; name: string; role: Role; login: string }
+export interface Setting { key: string; value: unknown; updated_at: string; synced_at?: string }
 export interface Product { id: string; name: string; category: string; image: string | null; sale_price: number; threshold: number; active: boolean; updated_at: string; synced_at?: string }
 export interface ProductCost { product_id: string; purchase_price: number; updated_at: string; synced_at?: string }
 export interface StockMovement { id: string; product_id: string; qty: number; kind: 'entree' | 'vente' | 'ajustement'; order_id: string | null; user_id: string; created_at: string; synced_at?: string }

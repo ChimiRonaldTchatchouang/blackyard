@@ -6,12 +6,12 @@ import { markAlertsRead } from '../lib/actions';
 import { askNotificationPermission, subscribePush } from '../lib/notify';
 import { dateTime, fcfa, num, time } from '../lib/format';
 import { PAYMENTS } from '../lib/types';
-import type { Alert, Profile } from '../lib/types';
+import type { Alert, SessionUser } from '../lib/types';
 import { Btn, inputCls, Logo, SyncBadge, Tabs } from '../components/ui';
 import Manage from './Manage';
 
 /** Espace gérant : E7 tableau de bord et E8 gestion */
-export default function ManagerApp({ user }: { user: Profile }) {
+export default function ManagerApp({ user }: { user: SessionUser }) {
   const [view, setView] = useState<'dash' | 'manage'>('dash');
   useEffect(() => {
     void askNotificationPermission().then(() => subscribePush(user.id));
@@ -214,14 +214,19 @@ const Empty = () => <p className="text-sm text-gray-400">Aucune donnée sur la p
 const LOG_TYPES: Record<string, string> = {
   connexion: 'Connexion', deconnexion: 'Déconnexion', ouverture_caisse: 'Ouverture caisse', fermeture_caisse: 'Fermeture caisse',
   commande: 'Commande', vente: 'Vente', annulation: 'Annulation', stock: 'Entrée stock', prix: 'Prix', seuil: 'Seuil',
-  produit: 'Produit', ecart: 'Écart', compte: 'Compte', recu: 'Reçu'
+  produit: 'Produit', ecart: 'Écart', compte: 'Compte', recu: 'Reçu', reglages: 'Réglages'
 };
 
 function Journal() {
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'));
   const [userId, setUserId] = useState('');
   const [type, setType] = useState('');
-  const users = useLiveQuery(() => db.profiles.toArray(), [], []);
+  const users = useLiveQuery(async () => {
+    const m = new Map<string, string>();
+    (await db.staff.toArray()).forEach((s) => m.set(s.id, s.name));
+    await db.logs.each((l) => { if (!m.has(l.user_id)) m.set(l.user_id, l.user_name); });
+    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [], []);
   const logs = useLiveQuery(async () => {
     let list = await db.logs.orderBy('created_at').reverse().toArray();
     if (date) {

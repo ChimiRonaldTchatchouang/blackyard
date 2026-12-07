@@ -1,6 +1,7 @@
 import { db, getMeta, setMeta } from './db';
 import { nowIso, uuid } from './format';
-import type { Product, Profile } from './types';
+import type { Product, Staff } from './types';
+import { hashPassword, newSalt } from './crypto';
 
 /** Données de démonstration : permettent de présenter l'application au Black Yard sans serveur */
 const DRINKS: [string, string, number, number, string][] = [
@@ -33,34 +34,35 @@ const bottleSvg = (name: string, color: string) => {
 };
 
 export const DEMO_ACCOUNTS = [
-  { email: 'gerant@blackyard.cm', password: '123456', name: 'Le Boss', role: 'gerant' as const },
-  { email: 'serveur@blackyard.cm', password: '123456', name: 'Aïcha', role: 'serveur' as const },
-  { email: 'serveur2@blackyard.cm', password: '123456', name: 'Junior', role: 'serveur' as const }
+  { login: 'gerant@blackyard.cm', password: '123456', name: 'Le Boss', role: 'gerant' as const },
+  { login: 'aicha', password: '1234', name: 'Aïcha', role: 'serveur' as const },
+  { login: 'junior', password: '1234', name: 'Junior', role: 'serveur' as const }
 ];
 
 export async function seedDemo() {
   if (await getMeta('demoSeeded', false)) return;
   const t = nowIso();
-  const passwords: Record<string, string> = {};
-  const profiles: Profile[] = DEMO_ACCOUNTS.map((a) => {
-    const id = uuid();
-    passwords[a.email] = a.password;
-    return { id, name: a.name, email: a.email, role: a.role, active: true, created_at: t };
-  });
-  const boss = profiles[0];
+  const bossId = 'demo';
+  const staff: Staff[] = [];
+  for (const a of DEMO_ACCOUNTS.filter((x) => x.role === 'serveur')) {
+    const salt = newSalt();
+    staff.push({ id: uuid(), name: a.name, login: a.login, role: 'serveur', pass_salt: salt, pass_hash: await hashPassword(a.password, salt), active: true, created_at: t, updated_at: t });
+  }
+  const bossSalt = newSalt();
+  const cred = { id: bossId, name: 'Le Boss', login: DEMO_ACCOUNTS[0].login, salt: bossSalt, hash: await hashPassword(DEMO_ACCOUNTS[0].password, bossSalt) };
   const products: Product[] = DRINKS.map(([name, category, price, , color]) => ({
     id: uuid(), name, category, image: bottleSvg(name, color), sale_price: price,
     threshold: category === 'Bières' ? 12 : 6, active: true, updated_at: t
   }));
-  await db.transaction('rw', [db.profiles, db.products, db.product_costs, db.stock_movements, db.meta], async () => {
-    await db.profiles.bulkPut(profiles);
+  await db.transaction('rw', [db.staff, db.products, db.product_costs, db.stock_movements, db.meta], async () => {
+    await db.staff.bulkPut(staff);
     await db.products.bulkPut(products);
     await db.product_costs.bulkPut(products.map((p, i) => ({ product_id: p.id, purchase_price: DRINKS[i][3], updated_at: t })));
     await db.stock_movements.bulkPut(products.map((p) => ({
       id: uuid(), product_id: p.id, qty: p.category === 'Bières' ? 48 : 24, kind: 'entree' as const,
-      order_id: null, user_id: boss.id, created_at: t
+      order_id: null, user_id: bossId, created_at: t
     })));
-    await db.meta.put({ key: 'demoPasswords', value: passwords });
+    await db.meta.put({ key: 'managerCred', value: cred });
   });
   await setMeta('demoSeeded', true);
 }

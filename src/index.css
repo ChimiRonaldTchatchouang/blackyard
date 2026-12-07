@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+input, select, textarea { font-size: 16px; }
+.fade-in { animation: fade .18s ease-out; }
+.slide-up { animation: up .22s ease-out; }
+.slide-left { animation: left .22s ease-out; }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes up { from { transform: translateY(24px); opacity: .4 } to { transform: none; opacity: 1 } }
+@keyframes left { from { transform: translateX(40px); opacity: .4 } to { transform: none; opacity: 1 } }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  #print-area, #print-area * { visibility: visible; }
+  #print-area { position: absolute; left: 0; top: 0; width: 58mm; color: #000; background: #fff; }
+  @page { size: 58mm auto; margin: 2mm; }
+}

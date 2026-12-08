@@ -22,13 +22,13 @@ const DRINKS: [string, string, number, number, string][] = [
 ];
 
 const bottleSvg = (name: string, color: string) => {
-  const initials = name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
-  <rect width="200" height="200" fill="#1e1e21"/>
-  <circle cx="100" cy="100" r="78" fill="${color}"/>
-  <rect x="86" y="34" width="28" height="30" rx="6" fill="#fff" opacity=".9"/>
-  <rect x="70" y="60" width="60" height="100" rx="18" fill="#fff" opacity=".92"/>
-  <text x="100" y="122" font-family="Arial" font-weight="700" font-size="30" text-anchor="middle" fill="${color}">${initials}</text>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" fill="${color}" fill-opacity=".10"/>
+  <circle cx="120" cy="96" r="62" fill="${color}" fill-opacity=".12"/>
+  <rect x="110" y="22" width="20" height="26" rx="5" fill="${color}"/>
+  <path d="M104 48h32c0 14 14 18 14 34v62a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V82c0-16 14-20 14-34z" fill="${color}"/>
+  <rect x="92" y="92" width="56" height="34" rx="6" fill="#fff" fill-opacity=".92"/>
+  <text x="120" y="115" font-family="Arial" font-weight="700" font-size="12" text-anchor="middle" fill="${color}">${name.split(/\s+/)[0].slice(0, 6).toUpperCase()}</text>
 </svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 };

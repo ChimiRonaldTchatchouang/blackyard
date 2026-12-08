@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { bootAuth, deviceNeedsReactivation, useDevice, useUser } from './lib/auth';
 import { db } from './lib/db';
-import { Logo, Toaster } from './components/ui';
+import { Toaster } from './components/ui';
 import Login from './screens/Login';
 import CashScreen from './screens/CashScreen';
 import SaleScreen from './screens/SaleScreen';
 import ManagerApp from './screens/ManagerApp';
 
-/** Parcours : splash → connexion → (serveur) ouverture de caisse ou vente / (gérant) tableau de bord */
+/** Parcours : activation (une fois) → connexion → caissier (caisse puis vente) ou gérant */
 export default function App() {
   const [ready, setReady] = useState(false);
   const user = useUser();
@@ -16,7 +16,7 @@ export default function App() {
 
   useEffect(() => {
     const start = Date.now();
-    bootAuth().finally(() => setTimeout(() => setReady(true), Math.max(0, 900 - (Date.now() - start))));
+    bootAuth().finally(() => setTimeout(() => setReady(true), Math.max(0, 700 - (Date.now() - start))));
   }, []);
 
   if (!ready) return <Splash />;
@@ -24,8 +24,8 @@ export default function App() {
     <>
       <Toaster />
       {device && deviceNeedsReactivation() && (
-        <div className="bg-wait px-4 py-2 text-center text-xs font-semibold text-black">
-          Synchronisation suspendue : le gérant doit réactiver ce téléphone (Gestion → Téléphone). Les ventes restent enregistrées.
+        <div className="safe-t bg-wait px-4 py-2 text-center text-xs font-semibold text-white">
+          Synchronisation en pause : le gérant doit réactiver ce téléphone. Vos ventes restent enregistrées.
         </div>
       )}
       {!user || !device ? <Login /> : user.role === 'gerant' ? <ManagerApp user={user} /> : <ServerApp userId={user.id} />}
@@ -35,9 +35,9 @@ export default function App() {
 
 function Splash() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 fade-in">
-      <div className="flex h-24 w-24 items-center justify-center rounded-3xl border-4 border-brand text-4xl font-black text-brand">BY</div>
-      <Logo />
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-ink fade-in">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand text-xl font-black text-ink">BY</div>
+      <div className="text-lg font-bold tracking-tight text-white">Black Yard</div>
     </div>
   );
 }

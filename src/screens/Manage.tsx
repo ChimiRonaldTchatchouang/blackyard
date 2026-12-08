@@ -1,87 +1,85 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Camera, ClipboardCheck, PackagePlus, Plus, Search, UserPlus, Users, RefreshCw, KeyRound, Check } from 'lucide-react';
 import { db } from '../lib/db';
 import { saveProduct, saveSettings, stockAdjust, stockEntry, stockMap } from '../lib/actions';
 import { createStaff, renameStaff, resetStaffPassword, setStaffActive } from '../lib/admin';
 import { deactivateDevice, deviceNeedsReactivation, reactivateDevice, useDevice } from '../lib/auth';
-import { subscribeSync, syncNow, syncState } from '../lib/sync';
-import { useSettings, ReceiptSettings } from '../lib/settings';
-import { dateTime } from '../lib/format';
+import { syncNow, syncState } from '../lib/sync';
+import { useSettings } from '../lib/settings';
+import type { ReceiptSettings } from '../lib/settings';
 import { compressImage } from '../lib/image';
-import { fcfa, normalize, nowIso, uuid } from '../lib/format';
+import { dateTime, fcfa, normalize, nowIso, uuid } from '../lib/format';
 import { CATEGORIES } from '../lib/types';
 import type { Product, Staff } from '../lib/types';
 import { IS_DEMO } from '../lib/config';
-import { Btn, Field, inputCls, Modal, NumInput, ProductImage, Tabs, toast } from '../components/ui';
+import { Avatar, Badge, Btn, Card, Chips, Empty, Field, inputCls, NumInput, Page, ProductImage, SectionTitle, Segmented, Sheet, toast, useSyncInfo } from '../components/ui';
 
-type ManageTab = 'produits' | 'stock' | 'caissiers' | 'recu' | 'telephone';
+/** E8 — gestion du gérant (G2 à G5). Tout fonctionne sans Internet. */
 
-/** E8 — gestion : produits (G2, G4), stock (G3), caissiers (G5), reçu, téléphone. Tout marche hors ligne. */
-export default function Manage() {
-  const [tab, setTab] = useState<ManageTab>('produits');
+function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <div className="fade-in pt-2">
-      <Tabs value={tab} onChange={setTab} tabs={[
-        { id: 'produits', label: 'Produits' }, { id: 'stock', label: 'Stock' }, { id: 'caissiers', label: 'Caissiers' },
-        { id: 'recu', label: 'Reçu' }, { id: 'telephone', label: 'Téléphone' }
-      ]} />
-      <div className="mt-4">
-        {tab === 'produits' && <Products />}
-        {tab === 'stock' && <Stock />}
-        {tab === 'caissiers' && <Cashiers />}
-        {tab === 'recu' && <ReceiptSettingsForm />}
-        {tab === 'telephone' && <PhoneStatus />}
-      </div>
+    <div className="relative">
+      <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-4" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Rechercher" type="search"
+        className="h-11 w-full rounded-2xl border border-line bg-white pl-11 pr-3 text-[16px] outline-none placeholder:text-ink-4 focus:border-ink" />
     </div>
   );
 }
 
-// ---------------- Produits ----------------
-function Products() {
+/* ------------------------------------------------------------------ */
+/*  Produits et prix (G2, G4)                                          */
+/* ------------------------------------------------------------------ */
+export function ProductsPane() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [q, setQ] = useState('');
+  const [cat, setCat] = useState('Tout');
   const products = useLiveQuery(() => db.products.toCollection().sortBy('name'), [], []);
   const costs = useLiveQuery(async () => new Map((await db.product_costs.toArray()).map((c) => [c.product_id, c.purchase_price])), [], new Map<string, number>());
-  const list = products.filter((p) => !q || normalize(p.name).includes(normalize(q)));
+  const list = products.filter((p) => (cat === 'Tout' || p.category === cat) && (!q || normalize(p.name).includes(normalize(q))));
   const blank = (): Product => ({ id: uuid(), name: '', category: CATEGORIES[0], image: null, sale_price: 0, threshold: 0, active: true, updated_at: nowIso() });
 
   return (
     <div>
-      <div className="mb-3 flex gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className={inputCls} type="search" />
-        <Btn onClick={() => setEditing(blank())} className="shrink-0">+ Produit</Btn>
-      </div>
-      <ul className="space-y-2">
-        {list.map((p) => {
-          const cost = costs.get(p.id) ?? 0;
-          return (
-            <li key={p.id} onClick={() => setEditing(p)} className={`flex items-center gap-3 rounded-2xl bg-ink-800 p-3 ${p.active ? '' : 'opacity-50'}`}>
-              <ProductImage src={p.image} name={p.name} className="h-14 w-14 shrink-0 rounded-xl" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{p.name}{!p.active && ' · désactivé'}</div>
-                <div className="text-xs text-gray-400">{p.category} · achat {fcfa(cost)}</div>
-              </div>
-              <div className="text-right">
-                <div className="font-bold text-brand">{fcfa(p.sale_price)}</div>
-                <div className="text-xs text-green-400">marge {fcfa(p.sale_price - cost)}</div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {editing && <ProductForm product={editing} cost={costs.get(editing.id)} onClose={() => setEditing(null)} />}
+      <SearchBox value={q} onChange={setQ} />
+      <div className="my-3"><Chips items={['Tout', ...CATEGORIES]} value={cat} onChange={setCat} /></div>
+      {!list.length ? <Empty title="Aucun produit" text="Ajoutez votre première boisson avec le bouton +." /> : (
+        <Card className="divide-y divide-line overflow-hidden">
+          {list.map((p) => {
+            const cost = costs.get(p.id) ?? 0;
+            return (
+              <button key={p.id} onClick={() => setEditing(p)} className={`flex w-full items-center gap-3 px-3 py-3 text-left active:bg-canvas ${p.active ? '' : 'opacity-50'}`}>
+                <ProductImage src={p.image} name={p.name} className="h-12 w-12 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{p.name}</div>
+                  <div className="text-xs text-ink-3">{p.active ? p.category : 'Retiré de la vente'}</div>
+                </div>
+                <div className="text-right">
+                  <div className="tnum font-semibold">{fcfa(p.sale_price)}</div>
+                  <div className="tnum text-xs text-paid">+{fcfa(p.sale_price - cost)}</div>
+                </div>
+              </button>
+            );
+          })}
+        </Card>
+      )}
+      <button aria-label="Nouveau produit" onClick={() => setEditing(blank())}
+        className="safe-b fixed bottom-24 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-white shadow-float active:scale-95">
+        <Plus size={26} />
+      </button>
+      {editing && <ProductSheet product={editing} cost={costs.get(editing.id)} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
-function ProductForm({ product, cost, onClose }: { product: Product; cost?: number; onClose: () => void }) {
+function ProductSheet({ product, cost, onClose }: { product: Product; cost?: number; onClose: () => void }) {
   const [p, setP] = useState<Product>(product);
   const [buy, setBuy] = useState(cost != null ? String(cost) : '');
   const [sell, setSell] = useState(product.sale_price ? String(product.sale_price) : '');
   const [threshold, setThreshold] = useState(String(product.threshold || ''));
   const [busy, setBusy] = useState(false);
+  const isNew = !product.name;
   const margin = Number(sell || 0) - Number(buy || 0);
-  const isNew = !cost && !product.name;
 
   const pickImage = async (f?: File) => {
     if (!f) return;
@@ -92,214 +90,208 @@ function ProductForm({ product, cost, onClose }: { product: Product; cost?: numb
     setBusy(true);
     try {
       await saveProduct({ ...p, name: p.name.trim(), sale_price: Number(sell), threshold: Number(threshold || 0) }, Number(buy));
-      toast('Produit enregistré');
-      onClose();
+      toast('Produit enregistré'); onClose();
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   };
 
   return (
-    <Modal open onClose={onClose} title={isNew ? 'Nouveau produit' : 'Modifier le produit'}>
+    <Sheet onClose={onClose} title={isNew ? 'Nouveau produit' : 'Modifier le produit'}
+      footer={<Btn size="lg" className="w-full" onClick={save} disabled={busy}>Enregistrer</Btn>}>
       <label className="mb-4 flex cursor-pointer items-center gap-4">
-        <ProductImage src={p.image} name={p.name || '?'} className="h-24 w-24 rounded-2xl" />
-        <span className="rounded-xl bg-ink-700 px-4 py-3 text-sm">Choisir une photo</span>
+        <div className="relative">
+          <ProductImage src={p.image} name={p.name || '?'} className="h-20 w-20 rounded-2xl" />
+          <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white"><Camera size={15} /></span>
+        </div>
+        <span className="text-sm font-medium text-ink-2">{p.image ? 'Changer la photo' : 'Ajouter une photo'}</span>
         <input type="file" accept="image/*" className="hidden" onChange={(e) => void pickImage(e.target.files?.[0])} />
       </label>
-      <Field label="Nom"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} className={inputCls} /></Field>
+      <Field label="Nom"><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} className={inputCls} placeholder="ex. 33 Export" /></Field>
       <Field label="Catégorie">
-        <select value={p.category} onChange={(e) => setP({ ...p, category: e.target.value })} className={inputCls}>
-          {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-        </select>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button key={c} type="button" onClick={() => setP({ ...p, category: c })}
+              className={`h-9 rounded-full px-3.5 text-sm font-medium ${p.category === c ? 'bg-ink text-white' : 'border border-line text-ink-2'}`}>{c}</button>
+          ))}
+        </div>
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Prix d'achat (FCFA)"><NumInput value={buy} onChange={setBuy} /></Field>
-        <Field label="Prix de vente (FCFA)"><NumInput value={sell} onChange={setSell} /></Field>
+        <Field label="Prix d'achat"><NumInput value={buy} onChange={setBuy} placeholder="FCFA" /></Field>
+        <Field label="Prix de vente"><NumInput value={sell} onChange={setSell} placeholder="FCFA" /></Field>
       </div>
-      <div className={`mb-3 rounded-xl p-3 text-sm ${margin >= 0 ? 'bg-paid/20 text-green-300' : 'bg-alert/20 text-red-300'}`}>
-        Marge : <b>{fcfa(margin)}</b>{Number(sell) > 0 && ` (${Math.round((margin / Number(sell)) * 100)} % du prix de vente)`}
+      <div className={`mb-4 flex items-center justify-between rounded-2xl px-4 py-3 text-sm ${margin >= 0 ? 'bg-paid-soft text-paid' : 'bg-alert-soft text-alert'}`}>
+        <span className="font-medium">Marge par unité</span>
+        <span className="tnum font-bold">{fcfa(margin)}{Number(sell) > 0 && <span className="font-medium opacity-70"> · {Math.round((margin / Number(sell)) * 100)} %</span>}</span>
       </div>
-      <Field label="Seuil d'alerte (quantité minimale)" hint="Une alerte part quand le stock passe sous ce nombre. 0 = pas d'alerte.">
-        <NumInput value={threshold} onChange={setThreshold} />
+      <Field label="Alerte stock bas" hint="Le gérant est prévenu quand le stock passe sous ce nombre. Laisser vide pour ne pas être alerté.">
+        <NumInput value={threshold} onChange={setThreshold} placeholder="ex. 12" />
       </Field>
-      <label className="mb-4 flex items-center justify-between rounded-xl bg-ink-700 p-3">
-        <span>Produit en vente</span>
-        <input type="checkbox" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} className="h-6 w-6 accent-amber-400" />
+      <label className="flex items-center justify-between rounded-2xl border border-line px-4 py-3">
+        <span className="font-medium">En vente</span>
+        <input type="checkbox" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} className="h-6 w-6 accent-black" />
       </label>
-      <Btn big className="w-full" onClick={save} disabled={busy}>Enregistrer</Btn>
-    </Modal>
+    </Sheet>
   );
 }
 
-// ---------------- Stock ----------------
-function Stock() {
-  const [entry, setEntry] = useState(false);
-  const [inventory, setInventory] = useState(false);
+/* ------------------------------------------------------------------ */
+/*  Stock (G3) : entrées et inventaire                                  */
+/* ------------------------------------------------------------------ */
+export function StockPane() {
+  const [mode, setMode] = useState<'entry' | 'inventory' | null>(null);
+  const [q, setQ] = useState('');
   const products = useLiveQuery(() => db.products.filter((p) => p.active).sortBy('name'), [], []);
   const stock = useLiveQuery(() => stockMap(), [], new Map<string, number>());
-  const low = products.filter((p) => p.threshold > 0 && (stock.get(p.id) ?? 0) < p.threshold);
+  const lowCount = products.filter((p) => p.threshold > 0 && (stock.get(p.id) ?? 0) < p.threshold).length;
   const beers = products.filter((p) => p.category === 'Bières').reduce((s, p) => s + (stock.get(p.id) ?? 0), 0);
+  const list = products.filter((p) => !q || normalize(p.name).includes(normalize(q)));
 
   return (
     <div>
       <div className="mb-3 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-ink-800 p-4"><div className="text-xs text-gray-400">Bières en stock (théorique)</div><div className="text-2xl font-black">{beers}</div></div>
-        <div className={`rounded-2xl p-4 ${low.length ? 'bg-alert' : 'bg-ink-800'}`}><div className="text-xs">Sous le seuil</div><div className="text-2xl font-black">{low.length}</div></div>
+        <Card className="p-4"><p className="text-xs font-medium text-ink-3">Bières en stock</p><p className="tnum mt-1 text-2xl font-bold">{beers}</p></Card>
+        <Card className="p-4"><p className="text-xs font-medium text-ink-3">Sous le seuil</p><p className={`tnum mt-1 text-2xl font-bold ${lowCount ? 'text-alert' : ''}`}>{lowCount}</p></Card>
       </div>
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <Btn big onClick={() => setEntry(true)}>+ Entrée en stock</Btn>
-        <Btn big variant="dark" onClick={() => setInventory(true)}>Inventaire</Btn>
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <Btn icon={<PackagePlus size={18} />} onClick={() => setMode('entry')}>Entrée</Btn>
+        <Btn variant="secondary" icon={<ClipboardCheck size={18} />} onClick={() => setMode('inventory')}>Inventaire</Btn>
       </div>
-      <ul className="space-y-2">
-        {products.map((p) => {
+      <SearchBox value={q} onChange={setQ} />
+      <Card className="mt-3 divide-y divide-line overflow-hidden">
+        {list.map((p) => {
           const s = stock.get(p.id) ?? 0;
-          const isLow = p.threshold > 0 && s < p.threshold;
+          const low = p.threshold > 0 && s < p.threshold;
           return (
-            <li key={p.id} className={`flex items-center gap-3 rounded-2xl bg-ink-800 p-3 ${isLow ? 'border-l-4 border-alert' : ''}`}>
-              <ProductImage src={p.image} name={p.name} className="h-12 w-12 shrink-0 rounded-xl" />
+            <div key={p.id} className="flex items-center gap-3 px-3 py-3">
+              <ProductImage src={p.image} name={p.name} className="h-10 w-10 shrink-0 rounded-xl" />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{p.name}</div>
-                <div className="text-xs text-gray-400">Seuil : {p.threshold || '—'}</div>
+                <div className="truncate font-medium">{p.name}</div>
+                {p.threshold > 0 && <div className="text-xs text-ink-3">Alerte sous {p.threshold}</div>}
               </div>
-              <div className={`text-2xl font-black ${isLow ? 'text-red-400' : ''}`}>{s}</div>
-            </li>
+              {low && <Badge tone="alert">Bas</Badge>}
+              <span className={`tnum w-12 text-right text-lg font-bold ${low ? 'text-alert' : ''}`}>{s}</span>
+            </div>
           );
         })}
-      </ul>
-      {entry && <StockEntryForm products={products} onClose={() => setEntry(false)} />}
-      {inventory && <InventoryForm products={products} stock={stock} onClose={() => setInventory(false)} />}
+      </Card>
+      {mode && <StockSheet mode={mode} products={products} stock={stock} onClose={() => setMode(null)} />}
     </div>
   );
 }
 
-function StockEntryForm({ products, onClose }: { products: Product[]; onClose: () => void }) {
-  const [qty, setQty] = useState<Record<string, string>>({});
+function StockSheet({ mode, products, stock, onClose }: { mode: 'entry' | 'inventory'; products: Product[]; stock: Map<string, number>; onClose: () => void }) {
+  const [val, setVal] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
   const shown = useMemo(() => products.filter((p) => !q || normalize(p.name).includes(normalize(q))), [products, q]);
+  const filled = Object.values(val).filter((v) => v !== '').length;
   const save = async () => {
     try {
-      await stockEntry(products.map((p) => ({ product: p, qty: Number(qty[p.id] || 0) })));
-      toast('Stock mis à jour');
+      if (mode === 'entry') {
+        await stockEntry(products.map((p) => ({ product: p, qty: Number(val[p.id] || 0) })));
+        toast('Stock mis à jour');
+      } else {
+        const n = await stockAdjust(products.filter((p) => val[p.id]).map((p) => ({ product: p, counted: Number(val[p.id]) })));
+        toast(`${n} produit(s) corrigé(s)`);
+      }
       onClose();
     } catch (e) { toast((e as Error).message, 'err'); }
   };
   return (
-    <Modal open onClose={onClose} title="Entrée en stock">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className={`${inputCls} mb-3`} type="search" />
-      <div className="mb-4 space-y-2">
-        {shown.map((p) => (
-          <div key={p.id} className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            <div className="w-24 shrink-0"><NumInput value={qty[p.id] ?? ''} onChange={(v) => setQty({ ...qty, [p.id]: v })} placeholder="0" className="text-center" /></div>
-          </div>
-        ))}
-      </div>
-      <Btn big className="w-full" onClick={save}>Valider l'entrée</Btn>
-    </Modal>
-  );
-}
-
-function InventoryForm({ products, stock, onClose }: { products: Product[]; stock: Map<string, number>; onClose: () => void }) {
-  const [counted, setCounted] = useState<Record<string, string>>({});
-  const [q, setQ] = useState('');
-  const shown = products.filter((p) => !q || normalize(p.name).includes(normalize(q)));
-  const save = async () => {
-    try {
-      const lines = products.filter((p) => counted[p.id] !== undefined && counted[p.id] !== '').map((p) => ({ product: p, counted: Number(counted[p.id]) }));
-      const n = await stockAdjust(lines);
-      toast(`${n} produit(s) corrigé(s)`);
-      onClose();
-    } catch (e) { toast((e as Error).message, 'err'); }
-  };
-  return (
-    <Modal open onClose={onClose} title="Inventaire">
-      <p className="mb-3 text-sm text-gray-400">Saisissez la quantité réellement comptée. Seuls les produits remplis sont corrigés ; l'écart est inscrit au journal.</p>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className={`${inputCls} mb-3`} type="search" />
-      <div className="mb-4 space-y-2">
+    <Sheet onClose={onClose} title={mode === 'entry' ? 'Entrée en stock' : 'Inventaire'}
+      subtitle={mode === 'entry' ? 'Quantités reçues' : 'Quantités réellement comptées ; l\'écart est noté au journal'}
+      footer={<Btn size="lg" className="w-full" disabled={!filled} onClick={save}>{mode === 'entry' ? 'Ajouter au stock' : 'Valider l\'inventaire'}{filled ? ` (${filled})` : ''}</Btn>}>
+      <div className="mb-2"><SearchBox value={q} onChange={setQ} /></div>
+      <div className="divide-y divide-line">
         {shown.map((p) => {
-          const v = counted[p.id];
-          const diff = v ? Number(v) - (stock.get(p.id) ?? 0) : 0;
+          const v = val[p.id] ?? '';
+          const theo = stock.get(p.id) ?? 0;
+          const diff = mode === 'inventory' && v !== '' ? Number(v) - theo : 0;
           return (
-            <div key={p.id} className="flex items-center gap-3">
-              <span className="min-w-0 flex-1"><span className="block truncate">{p.name}</span><span className="text-xs text-gray-400">théorique {stock.get(p.id) ?? 0}</span></span>
-              {v && diff !== 0 && <span className={`text-xs font-bold ${diff > 0 ? 'text-green-400' : 'text-red-400'}`}>{diff > 0 ? '+' : ''}{diff}</span>}
-              <div className="w-20 shrink-0"><NumInput value={v ?? ''} onChange={(x) => setCounted({ ...counted, [p.id]: x })} placeholder="—" className="text-center" /></div>
+            <div key={p.id} className="flex items-center gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{p.name}</div>
+                <div className="text-xs text-ink-3">En stock : {theo}{diff !== 0 && <span className={`ml-2 font-semibold ${diff > 0 ? 'text-paid' : 'text-alert'}`}>{diff > 0 ? '+' : ''}{diff}</span>}</div>
+              </div>
+              <div className="w-24 shrink-0"><NumInput value={v} onChange={(x) => setVal({ ...val, [p.id]: x })} placeholder={mode === 'entry' ? '+0' : '—'} className="h-11 text-center" /></div>
             </div>
           );
         })}
       </div>
-      <Btn big className="w-full" onClick={save}>Valider l'inventaire</Btn>
-    </Modal>
+    </Sheet>
   );
 }
 
-// ---------------- Caissiers (G5) — fonctionne sans Internet ----------------
-function Cashiers() {
+/* ------------------------------------------------------------------ */
+/*  Caissiers (G5) — sans Internet                                      */
+/* ------------------------------------------------------------------ */
+export function CashiersPage({ onClose }: { onClose: () => void }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
   const staff = useLiveQuery(() => db.staff.toCollection().sortBy('name'), [], []);
   const pendingIds = useLiveQuery(async () => new Set((await db.outbox.where('table').equals('staff').toArray()).map((e) => String(e.row.id))), [], new Set<string>());
   return (
-    <div>
-      <div className="mb-3 rounded-2xl bg-ink-800 p-3 text-sm text-gray-300">
-        Créez ici les comptes des caissiers, <b className="text-white">même sans Internet</b>. Le caissier peut se connecter tout de suite
-        sur ce téléphone, et sur les téléphones de caisse dès qu'ils se sont synchronisés.
-      </div>
-      <Btn big className="mb-4 w-full" onClick={() => setCreating(true)}>+ Nouveau caissier</Btn>
-      {!staff.length && <p className="py-6 text-center text-gray-400">Aucun caissier pour l'instant</p>}
-      <ul className="space-y-2">
-        {staff.map((s) => (
-          <li key={s.id} onClick={() => setEditing(s)} className={`rounded-2xl bg-ink-800 p-4 ${s.active ? '' : 'opacity-60'}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate font-semibold">{s.name}</div>
-                <div className="text-xs text-gray-400">Identifiant : <span className="font-mono text-gray-200">{s.login}</span></div>
+    <Page title="Caissiers" onBack={onClose}>
+      <Btn size="lg" className="mb-3 w-full" icon={<UserPlus size={19} />} onClick={() => setCreating(true)}>Nouveau caissier</Btn>
+      <p className="mb-4 px-1 text-xs text-ink-3">Fonctionne sans Internet. Le compte est utilisable tout de suite sur ce téléphone, et sur les téléphones de caisse après leur prochaine synchronisation.</p>
+      {!staff.length ? <Empty icon={<Users size={22} />} title="Aucun caissier" text="Créez un compte pour chaque personne qui encaisse." /> : (
+        <Card className="divide-y divide-line overflow-hidden">
+          {staff.map((s) => (
+            <button key={s.id} onClick={() => setEditing(s)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-canvas">
+              <Avatar name={s.name} />
+              <div className="min-w-0 flex-1">
+                <div className={`truncate font-semibold ${s.active ? '' : 'text-ink-3 line-through'}`}>{s.name}</div>
+                <div className="truncate text-xs text-ink-3">{s.login}{!IS_DEMO && pendingIds.has(s.id) ? ' · en attente d\'envoi' : ''}</div>
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${s.active ? 'bg-paid/20 text-green-300' : 'bg-alert/20 text-red-300'}`}>{s.active ? 'Actif' : 'Désactivé'}</span>
-                {!IS_DEMO && pendingIds.has(s.id) && <span className="text-[11px] text-orange-300">en attente d'envoi</span>}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+              {s.active ? <Badge tone="paid">Actif</Badge> : <Badge tone="alert">Désactivé</Badge>}
+            </button>
+          ))}
+        </Card>
+      )}
       {creating && <CreateCashier onClose={() => setCreating(false)} />}
       {editing && <EditCashier staff={editing} onClose={() => setEditing(null)} />}
-    </div>
+    </Page>
   );
 }
 
 function CreateCashier({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [login, setLogin] = useState('');
+  const [touched, setTouched] = useState(false);
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ login: string; pw: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; login: string; pw: string } | null>(null);
+  const autoLogin = normalize(name).replace(/[^a-z0-9]/g, '');
+
   if (done) {
     return (
-      <Modal open onClose={onClose} title="Compte créé">
-        <p className="mb-3 text-gray-300">Communiquez ces informations au caissier :</p>
-        <div className="mb-4 rounded-2xl bg-ink-700 p-4 font-mono text-lg">
-          <div>Identifiant : <b className="text-brand">{done.login}</b></div>
-          <div>Mot de passe : <b className="text-brand">{done.pw}</b></div>
+      <Sheet onClose={onClose}>
+        <div className="pb-2 pt-4 text-center">
+          <div className="pop mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-paid text-white"><Check size={28} strokeWidth={3} /></div>
+          <h2 className="text-lg font-semibold">Compte de {done.name} créé</h2>
+          <p className="mt-1 text-sm text-ink-3">Donnez-lui ces informations :</p>
+          <div className="mx-auto mt-4 max-w-xs space-y-2 rounded-2xl bg-canvas p-4 text-left">
+            <div className="flex justify-between"><span className="text-ink-3">Identifiant</span><b className="font-mono">{done.login}</b></div>
+            <div className="flex justify-between"><span className="text-ink-3">Mot de passe</span><b className="font-mono">{done.pw}</b></div>
+          </div>
+          <Btn size="lg" className="mt-5 w-full" onClick={onClose}>Terminé</Btn>
         </div>
-        <Btn big className="w-full" onClick={onClose}>Terminé</Btn>
-      </Modal>
+      </Sheet>
     );
   }
   return (
-    <Modal open onClose={onClose} title="Nouveau caissier">
-      <Field label="Nom affiché"><input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !login && setLogin(normalize(name).replace(/[^a-z0-9]/g, ''))} className={inputCls} placeholder="ex. Aïcha" /></Field>
-      <Field label="Identifiant de connexion" hint="Sans espace ni accent, au moins 3 caractères.">
-        <input value={login} onChange={(e) => setLogin(e.target.value)} autoCapitalize="none" autoCorrect="off" className={inputCls} placeholder="ex. aicha" />
-      </Field>
-      <Field label="Mot de passe provisoire" hint="4 caractères minimum (un code à 4 chiffres suffit).">
-        <input value={pw} onChange={(e) => setPw(e.target.value)} className={inputCls} />
-      </Field>
-      <Btn big className="w-full" disabled={busy} onClick={async () => {
+    <Sheet onClose={onClose} title="Nouveau caissier"
+      footer={<Btn size="lg" className="w-full" disabled={busy} onClick={async () => {
         setBusy(true);
-        try { const s = await createStaff(name, login, pw); setDone({ login: s.login, pw }); }
+        try { const s = await createStaff(name, touched ? login : autoLogin, pw); setDone({ name: s.name, login: s.login, pw }); }
         catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
-      }}>Créer le compte</Btn>
-    </Modal>
+      }}>Créer le compte</Btn>}>
+      <Field label="Nom"><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="ex. Aïcha" autoCapitalize="words" /></Field>
+      <Field label="Identifiant de connexion" hint="Sans espace ni accent.">
+        <input value={touched ? login : autoLogin} onChange={(e) => { setTouched(true); setLogin(e.target.value); }} autoCapitalize="none" autoCorrect="off" className={inputCls} placeholder="ex. aicha" />
+      </Field>
+      <Field label="Mot de passe" hint="4 caractères minimum ; un code à 4 chiffres suffit.">
+        <input value={pw} onChange={(e) => setPw(e.target.value)} className={inputCls} placeholder="ex. 2580" autoCapitalize="none" />
+      </Field>
+    </Sheet>
   );
 }
 
@@ -310,88 +302,96 @@ function EditCashier({ staff, onClose }: { staff: Staff; onClose: () => void }) 
     try { await fn(); toast(ok); onClose(); } catch (e) { toast((e as Error).message, 'err'); }
   };
   return (
-    <Modal open onClose={onClose} title={staff.name}>
-      <p className="mb-4 text-sm text-gray-400">Identifiant : <span className="font-mono text-white">{staff.login}</span></p>
-      <Field label="Nom affiché"><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
-      {name.trim() !== staff.name && <Btn className="mb-4 w-full" onClick={() => run(() => renameStaff(staff, name), 'Nom modifié')}>Enregistrer le nom</Btn>}
-      <Field label="Nouveau mot de passe">
-        <input value={pw} onChange={(e) => setPw(e.target.value)} className={inputCls} placeholder="4 caractères minimum" />
+    <Sheet onClose={onClose} title={staff.name} subtitle={`Identifiant : ${staff.login}`}>
+      <Field label="Nom">
+        <div className="flex gap-2">
+          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+          {name.trim() !== staff.name && <Btn onClick={() => run(() => renameStaff(staff, name), 'Nom modifié')}>OK</Btn>}
+        </div>
       </Field>
-      <Btn className="mb-4 w-full" variant="dark" disabled={pw.length < 4} onClick={() => run(() => resetStaffPassword(staff, pw), 'Mot de passe changé')}>Changer le mot de passe</Btn>
-      <Btn big className="w-full" variant={staff.active ? 'danger' : 'success'}
+      <Field label="Nouveau mot de passe">
+        <div className="flex gap-2">
+          <input value={pw} onChange={(e) => setPw(e.target.value)} className={inputCls} placeholder="4 caractères minimum" autoCapitalize="none" />
+          <Btn disabled={pw.length < 4} icon={<KeyRound size={17} />} onClick={() => run(() => resetStaffPassword(staff, pw), 'Mot de passe changé')}>OK</Btn>
+        </div>
+      </Field>
+      <Btn size="lg" className="mt-2 w-full" variant={staff.active ? 'secondary' : 'success'}
         onClick={() => run(() => setStaffActive(staff, !staff.active), staff.active ? 'Compte désactivé' : 'Compte réactivé')}>
-        {staff.active ? 'Désactiver le compte' : 'Réactiver le compte'}
+        <span className={staff.active ? 'text-alert' : ''}>{staff.active ? 'Désactiver le compte' : 'Réactiver le compte'}</span>
       </Btn>
-      {staff.active && <p className="mt-2 text-center text-xs text-gray-400">Le caissier sera déconnecté à la prochaine synchronisation de son téléphone.</p>}
-    </Modal>
+      {staff.active && <p className="mt-2 pb-2 text-center text-xs text-ink-3">Il ne pourra plus se connecter et sera déconnecté à la prochaine synchronisation.</p>}
+    </Sheet>
   );
 }
 
-// ---------------- Réglages du reçu ----------------
-function ReceiptSettingsForm() {
+/* ------------------------------------------------------------------ */
+/*  Reçu et imprimante                                                  */
+/* ------------------------------------------------------------------ */
+export function ReceiptSettingsPage({ onClose }: { onClose: () => void }) {
   const current = useSettings();
   const [v, setV] = useState<ReceiptSettings | null>(null);
   const val = v ?? current;
   const set = (k: keyof ReceiptSettings, x: string | number) => setV({ ...val, [k]: x });
   return (
-    <div>
-      <Field label="Nom de l'établissement"><input value={val.name} onChange={(e) => set('name', e.target.value)} className={inputCls} /></Field>
-      <Field label="Sous-titre / adresse"><input value={val.tagline} onChange={(e) => set('tagline', e.target.value)} className={inputCls} /></Field>
-      <Field label="Téléphone"><input value={val.phone} onChange={(e) => set('phone', e.target.value)} className={inputCls} /></Field>
-      <Field label="Message de remerciement"><input value={val.thanks} onChange={(e) => set('thanks', e.target.value)} className={inputCls} /></Field>
-      <Field label="Imprimante">
-        <div className="grid grid-cols-2 gap-2">
-          {[[32, '58 mm'], [48, '80 mm']].map(([w, l]) => (
-            <button key={w} onClick={() => set('width', Number(w))} className={`h-12 rounded-xl font-semibold ${val.width === w ? 'bg-brand text-black' : 'bg-ink-700'}`}>{l}</button>
-          ))}
-        </div>
-      </Field>
-      <Btn big className="mt-2 w-full" disabled={!v} onClick={async () => {
+    <Page title="Reçu et imprimante" onBack={onClose}>
+      <Card className="p-4">
+        <Field label="Nom de l'établissement"><input value={val.name} onChange={(e) => set('name', e.target.value)} className={inputCls} /></Field>
+        <Field label="Adresse ou slogan"><input value={val.tagline} onChange={(e) => set('tagline', e.target.value)} className={inputCls} /></Field>
+        <Field label="Téléphone"><input value={val.phone} onChange={(e) => set('phone', e.target.value)} className={inputCls} /></Field>
+        <Field label="Message en bas du reçu"><input value={val.thanks} onChange={(e) => set('thanks', e.target.value)} className={inputCls} /></Field>
+        <p className="mb-1.5 text-[13px] font-medium text-ink-2">Largeur du papier</p>
+        <Segmented value={String(val.width)} onChange={(w) => set('width', Number(w))} items={[{ id: '32', label: '58 mm' }, { id: '48', label: '80 mm' }]} />
+      </Card>
+      <Btn size="lg" className="mt-4 w-full" disabled={!v} onClick={async () => {
         try { await saveSettings({ ...val }); setV(null); toast('Réglages enregistrés'); } catch (e) { toast((e as Error).message, 'err'); }
       }}>Enregistrer</Btn>
-    </div>
+    </Page>
   );
 }
 
-// ---------------- État du téléphone et de la synchronisation ----------------
-function PhoneStatus() {
+/* ------------------------------------------------------------------ */
+/*  Téléphone et synchronisation                                        */
+/* ------------------------------------------------------------------ */
+export function PhonePage({ onClose }: { onClose: () => void }) {
   const device = useDevice();
-  const [, force] = useState(0);
-  useEffect(() => { const off = subscribeSync(() => force((n) => n + 1)); return () => { off(); }; }, []);
-  const pending = useLiveQuery(() => db.outbox.count(), [], 0);
+  const { pending, online, lastSync } = useSyncInfo();
   const rejected = useLiveQuery(() => db.rejected.toArray(), [], []);
   const [busy, setBusy] = useState(false);
   const Row = ({ k, v }: { k: string; v: string }) => (
-    <div className="flex justify-between border-b border-ink-600 py-2 text-sm last:border-0"><span className="text-gray-400">{k}</span><span className="text-right">{v}</span></div>
+    <div className="flex justify-between gap-3 px-4 py-3 text-sm"><span className="text-ink-3">{k}</span><span className="text-right font-medium">{v}</span></div>
   );
   return (
-    <div>
-      <section className="mb-4 rounded-2xl bg-ink-800 p-4">
+    <Page title="Téléphone et synchronisation" onBack={onClose}>
+      {deviceNeedsReactivation() && <p className="mb-3 rounded-2xl bg-wait-soft p-3 text-sm font-medium text-wait">Synchronisation en pause : réactivez ce téléphone (avec Internet). Les données sont gardées.</p>}
+      <Card className="divide-y divide-line">
         <Row k="Type" v={device?.mode === 'gerant' ? 'Téléphone du gérant' : 'Téléphone de caisse'} />
         <Row k="Compte d'activation" v={device?.email ?? '—'} />
-        <Row k="Réseau" v={IS_DEMO ? 'Mode démo (local)' : navigator.onLine ? 'Connecté' : 'Hors ligne'} />
-        <Row k="Opérations en attente d'envoi" v={String(pending)} />
-        <Row k="Dernière synchronisation" v={syncState.lastSync ? dateTime(syncState.lastSync) : '—'} />
+        <Row k="Réseau" v={IS_DEMO ? 'Démo (local)' : online ? 'Connecté' : 'Hors ligne'} />
+        <Row k="En attente d'envoi" v={String(pending)} />
+        <Row k="Dernière synchro" v={lastSync ? dateTime(lastSync) : '—'} />
         {syncState.lastError && <Row k="Dernier problème" v={syncState.lastError} />}
-        {deviceNeedsReactivation() && <p className="mt-2 rounded-xl bg-wait p-2 text-sm font-semibold text-black">Synchronisation suspendue : réactivez ce téléphone (bouton ci-dessous, avec Internet).</p>}
-      </section>
-      {!IS_DEMO && <Btn big className="mb-3 w-full" disabled={busy} onClick={async () => { setBusy(true); await syncNow(); setBusy(false); toast(syncState.lastError ? syncState.lastError : 'Synchronisé', syncState.lastError ? 'err' : 'ok'); }}>Synchroniser maintenant</Btn>}
+      </Card>
+      {!IS_DEMO && <Btn size="lg" className="mt-4 w-full" disabled={busy || !online} icon={<RefreshCw size={18} />}
+        onClick={async () => { setBusy(true); await syncNow(); setBusy(false); toast(syncState.lastError || 'Synchronisé', syncState.lastError ? 'err' : 'ok'); }}>Synchroniser maintenant</Btn>}
       {rejected.length > 0 && (
-        <section className="mb-4 rounded-2xl bg-alert/15 p-4 text-sm">
-          <h3 className="mb-2 font-bold">{rejected.length} opération(s) refusée(s) par le serveur</h3>
-          {rejected.slice(-5).map((r) => <p key={r.seq} className="text-red-200">{r.table} : {r.error}</p>)}
-        </section>
-      )}
-      {!IS_DEMO && (
         <>
-          <Btn variant="dark" className="mb-2 w-full" onClick={() => void reactivateDevice()}>Réactiver ce téléphone (garde les données)</Btn>
-          <p className="mb-4 text-center text-xs text-gray-500">À utiliser si la synchronisation est suspendue ou si le mot de passe du compte a changé.</p>
+          <SectionTitle>Refusé par le serveur ({rejected.length})</SectionTitle>
+          <Card className="divide-y divide-line">{rejected.slice(-5).map((r) => <p key={r.seq} className="px-4 py-3 text-sm text-alert">{r.table} : {r.error}</p>)}</Card>
         </>
       )}
-      <Btn variant="ghost" className="w-full" onClick={async () => {
-        try { await deactivateDevice(); } catch (e) { toast((e as Error).message, 'err'); }
-      }}>{IS_DEMO ? 'Réinitialiser la démo' : 'Retirer l\'activation et effacer ce téléphone'}</Btn>
-      {!IS_DEMO && <p className="mt-2 text-center text-xs text-gray-500">Refusé tant que des opérations n'ont pas été envoyées : aucune vente ne peut être perdue.</p>}
-    </div>
+      <SectionTitle>Avancé</SectionTitle>
+      <Card className="divide-y divide-line overflow-hidden">
+        {!IS_DEMO && (
+          <button onClick={() => void reactivateDevice()} className="w-full px-4 py-3.5 text-left active:bg-canvas">
+            <p className="font-medium">Réactiver ce téléphone</p>
+            <p className="text-xs text-ink-3">Si la synchro est en pause ou si le mot de passe du compte a changé. Les données sont gardées.</p>
+          </button>
+        )}
+        <button onClick={async () => { try { await deactivateDevice(); } catch (e) { toast((e as Error).message, 'err'); } }} className="w-full px-4 py-3.5 text-left active:bg-canvas">
+          <p className="font-medium text-alert">{IS_DEMO ? 'Réinitialiser la démo' : 'Retirer l\'activation et effacer'}</p>
+          {!IS_DEMO && <p className="text-xs text-ink-3">Refusé tant que des ventes n'ont pas été envoyées.</p>}
+        </button>
+      </Card>
+    </Page>
   );
 }

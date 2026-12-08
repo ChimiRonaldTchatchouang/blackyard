@@ -43,6 +43,15 @@ Réalisé par Nextiaa — Ronald Chimi.
 
 Le badge en haut indique : *À jour*, *Hors ligne · N en attente*, *Synchro…*. Le détail est dans Gestion → Téléphone.
 
+## Expérience caissier
+
+- **Vente en 3 gestes** : toucher une boisson (elle va dans le panier), *Encaisser*, choisir le moyen de paiement.
+  Le prénom du client est demandé avant l'encaissement (RG2), le WhatsApp est facultatif.
+- **Plusieurs boissons par commande** : chaque toucher ajoute 1 ; le panier se règle avec + / −.
+- **Commandes en attente** : bouton en haut à droite (avec le nombre en cours) → *Ajouter*, *Encaisser* ou *Annuler* (motifs rapides).
+- **Après paiement** : écran de confirmation avec *Imprimer* et *WhatsApp* ; le reçu complet s'affiche à la demande.
+- Interface claire, police Inter embarquée (aucun téléchargement au démarrage), icônes, gros boutons pour le pouce.
+
 ## Lancer en mode démo (sans serveur)
 
 ```bash

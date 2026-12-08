@@ -87,12 +87,22 @@ Copier `.env.example` en `.env` et renseigner `VITE_SUPABASE_URL` et `VITE_SUPAB
 Pousser le dépôt sur GitHub, l'importer dans Vercel (framework : Vite), ajouter les mêmes variables
 d'environnement. Chaque `git push` redéploie automatiquement.
 
-### 4. Installer sur les téléphones Android
-1. Ouvrir l'adresse Vercel dans Chrome → menu ⋮ → **Installer l'application**.
-2. Ouvrir l'application (avec Internet) et **activer le téléphone** : compte gérant sur le téléphone du boss,
-   compte caisse sur chaque téléphone de serveur.
-3. Le gérant crée les caissiers (Gestion → Caissiers) et donne à chacun son identifiant et son mot de passe.
-4. Laisser chaque téléphone de caisse voir Internet une fois pour recevoir les comptes. Ensuite, tout marche sans réseau.
+### 4. Installer sur les téléphones
+Il suffit d'envoyer le lien (Vercel) par WhatsApp. En l'ouvrant :
+1. Une carte **« Installer l'application »** apparaît tout de suite. Un toucher sur *Installer* :
+   - Android/Chrome : la fenêtre d'installation du téléphone s'ouvre, l'icône Black Yard arrive sur l'écran d'accueil ;
+   - iPhone/Safari : l'application montre les 3 gestes (Partager → Sur l'écran d'accueil → Ajouter).
+2. Pendant ce temps, toute l'application est téléchargée sur le téléphone (environ 0,5 Mo).
+   La ligne **« Prête à fonctionner sans Internet »** confirme que c'est fini.
+3. Ouvrir Black Yard depuis l'icône, puis **activer le téléphone** (compte gérant ou caisse).
+   Sur iPhone, activer **depuis l'icône** (Safari et l'icône ne partagent pas leurs données).
+4. Le gérant crée les caissiers (Plus → Caissiers). Chaque téléphone de caisse doit voir Internet une fois pour les recevoir.
+
+L'application demande aussi au téléphone de **protéger ses données** (stockage persistant) pour qu'aucune vente ne soit
+effacée quand la mémoire est pleine. L'état est visible dans Plus → Téléphone et synchronisation.
+
+**Mises à jour** : à chaque `git push`, Vercel publie la nouvelle version ; les téléphones la téléchargent en arrière-plan
+dès qu'ils ont du réseau et affichent « Nouvelle version prête → Mettre à jour ». Les données ne sont jamais touchées.
 
 Pour livrer un **APK** (comme prévu au cahier des charges) : passer l'adresse dans pwabuilder.com →
 Android → télécharger l'APK (enveloppe « TWA » de la PWA, mise à jour automatique avec chaque déploiement).

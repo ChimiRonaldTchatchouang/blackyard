@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { bootAuth, deviceNeedsReactivation, useDevice, useUser } from './lib/auth';
 import { db } from './lib/db';
 import { Toaster } from './components/ui';
+import { UpdateBanner } from './components/install';
 import Login from './screens/Login';
 import CashScreen from './screens/CashScreen';
 import SaleScreen from './screens/SaleScreen';
@@ -23,6 +24,7 @@ export default function App() {
   return (
     <>
       <Toaster />
+      <UpdateBanner />
       {device && deviceNeedsReactivation() && (
         <div className="safe-t bg-wait px-4 py-2 text-center text-xs font-semibold text-white">
           Synchronisation en pause : le gérant doit réactiver ce téléphone. Vos ventes restent enregistrées.

@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BarChart3, Bell, ChevronLeft, ChevronRight, Home, LogOut, Menu, Package, Receipt, Smartphone, Users,
-  AlertTriangle, PackageX, Wallet, Ban
+  AlertTriangle, PackageX, Wallet, Ban, Download
 } from 'lucide-react';
 import { db } from '../lib/db';
 import { logout } from '../lib/auth';
@@ -13,6 +13,7 @@ import { PAYMENTS } from '../lib/types';
 import type { Alert, SessionUser } from '../lib/types';
 import { Avatar, Badge, Btn, Card, Empty, IconBtn, inputCls, Page, SectionTitle, Segmented, SyncBadge } from '../components/ui';
 import { CashiersPage, PhonePage, ProductsPane, ReceiptSettingsPage, StockPane } from './Manage';
+import { useInstallAction } from '../components/install';
 
 type Tab = 'home' | 'reports' | 'stock' | 'more';
 
@@ -371,6 +372,7 @@ function StockTab() {
 function MoreTab({ user }: { user: SessionUser }) {
   const [page, setPage] = useState<'cashiers' | 'receipt' | 'phone' | null>(null);
   const staff = useLiveQuery(() => db.staff.count(), [], 0);
+  const install = useInstallAction();
   const Row = ({ icon, label, note, onClick }: { icon: ReactNode; label: string; note?: string; onClick: () => void }) => (
     <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-canvas">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-canvas text-ink-2">{icon}</span>
@@ -389,7 +391,9 @@ function MoreTab({ user }: { user: SessionUser }) {
         <Row icon={<Users size={18} />} label="Caissiers" note={String(staff)} onClick={() => setPage('cashiers')} />
         <Row icon={<Receipt size={18} />} label="Reçu et imprimante" onClick={() => setPage('receipt')} />
         <Row icon={<Smartphone size={18} />} label="Téléphone et synchronisation" onClick={() => setPage('phone')} />
+        {!install.state.installed && <Row icon={<Download size={18} />} label="Installer l'application" onClick={() => void install.run()} />}
       </Card>
+      {install.sheet}
       <Btn variant="secondary" size="lg" className="mt-4 w-full" icon={<LogOut size={18} />} onClick={() => void logout()}>Se déconnecter</Btn>
       {page === 'cashiers' && <CashiersPage onClose={() => setPage(null)} />}
       {page === 'receipt' && <ReceiptSettingsPage onClose={() => setPage(null)} />}

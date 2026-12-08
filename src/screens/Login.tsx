@@ -4,6 +4,8 @@ import { activateDevice, login, takeNotice, useDevice } from '../lib/auth';
 import { IS_DEMO } from '../lib/config';
 import { DEMO_ACCOUNTS } from '../lib/demo';
 import { Btn, Logo, SyncBadge } from '../components/ui';
+import { InstallCard } from '../components/install';
+import { useInstall } from '../lib/install';
 
 /** E2 — activation du téléphone (une fois) puis connexion, avec ou sans Internet. Aucune inscription (RG10). */
 export default function Login() {
@@ -64,6 +66,7 @@ function Activation() {
   };
   return (
     <Shell title="Activer ce téléphone" text="Une seule fois, avec Internet. Ensuite, l'application fonctionne même sans réseau.">
+      <ActivationInstall />
       <div className="mb-6 grid grid-cols-2 gap-2">
         {[{ i: <Store size={18} />, t: 'Compte gérant', d: 'Téléphone du patron' }, { i: <Smartphone size={18} />, t: 'Compte caisse', d: 'Téléphone d\'un serveur' }].map((o) => (
           <div key={o.t} className="rounded-2xl border border-line p-3">
@@ -80,6 +83,17 @@ function Activation() {
         <Btn type="submit" size="lg" className="mt-2 w-full" disabled={busy}>{busy ? 'Activation…' : 'Activer'}</Btn>
       </form>
     </Shell>
+  );
+}
+
+function ActivationInstall() {
+  const s = useInstall();
+  if (s.installed) return null;
+  return (
+    <div className="mb-6">
+      <InstallCard step="Étape 1" />
+      <p className="mt-5 text-[11px] font-semibold uppercase tracking-wide text-brand-ink">Étape 2 · Activer</p>
+    </div>
   );
 }
 
@@ -111,6 +125,7 @@ function PersonLogin() {
         <Btn type="submit" size="lg" className="mt-2 w-full" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</Btn>
       </form>
       <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-ink-3"><WifiOff size={13} /> Fonctionne avec ou sans Internet</p>
+      <div className="mt-5"><InstallCard /></div>
       {IS_DEMO && (
         <div className="mt-6 border-t border-line pt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-3">Comptes de démonstration</p>

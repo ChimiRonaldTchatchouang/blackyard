@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ClipboardList, LogOut, MoreHorizontal, Lock, Search, Trash2, X, PlusCircle } from 'lucide-react';
+import { ClipboardList, Download, LogOut, MoreHorizontal, Lock, Search, Trash2, X, PlusCircle } from 'lucide-react';
 import { db } from '../lib/db';
 import { addToOrder, billOrder, createOrder } from '../lib/actions';
 import type { CartLine } from '../lib/actions';
@@ -9,6 +9,7 @@ import { fcfa, normalize, time } from '../lib/format';
 import type { CashSession, Order, Payment, Product } from '../lib/types';
 import { Avatar, Btn, Chips, Field, IconBtn, inputCls, ProductImage, Sheet, Stepper, SyncBadge, toast, vibrate } from '../components/ui';
 import { PaymentPicker } from '../components/payment';
+import { useInstallAction } from '../components/install';
 import OrdersPage from './OrdersPage';
 import ReceiptView from './ReceiptView';
 
@@ -27,6 +28,7 @@ export default function SaleScreen({ session, onCloseCash }: { session: CashSess
   const [menu, setMenu] = useState(false);
   const [addTarget, setAddTarget] = useState<Order | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
+  const install = useInstallAction();
 
   const products = useLiveQuery(() => db.products.filter((p) => p.active).sortBy('name'), [], []);
   const pending = useLiveQuery(
@@ -134,12 +136,14 @@ export default function SaleScreen({ session, onCloseCash }: { session: CashSess
           onAdd={(o) => { setCart(new Map()); setAddTarget(o); setOrdersOpen(false); }}
           onReceipt={(id) => { setOrdersOpen(false); setReceiptId(id); }} />
       )}
+      {install.sheet}
       {receiptId && <ReceiptView orderId={receiptId} onClose={() => setReceiptId(null)} />}
 
       <Sheet open={menu} onClose={() => setMenu(false)} title={user.name} subtitle={`Caisse ouverte depuis ${time(session.opened_at)}`}>
         <div className="space-y-2 pb-2">
           <MenuRow icon={<Lock size={19} />} label="Fermer la caisse" onClick={() => { setMenu(false); onCloseCash(); }} />
           <MenuRow icon={<LogOut size={19} />} label="Se déconnecter" onClick={async () => { setMenu(false); await logout(); }} />
+          {!install.state.installed && <MenuRow icon={<Download size={19} />} label="Installer l'application" onClick={() => { setMenu(false); void install.run(); }} />}
         </div>
         <p className="py-2 text-center text-xs text-ink-3">Votre caisse reste ouverte. Les ventes partiront dès qu'il y aura du réseau.</p>
       </Sheet>

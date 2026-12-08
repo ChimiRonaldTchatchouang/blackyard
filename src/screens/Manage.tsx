@@ -13,6 +13,7 @@ import { dateTime, fcfa, normalize, nowIso, uuid } from '../lib/format';
 import { CATEGORIES } from '../lib/types';
 import type { Product, Staff } from '../lib/types';
 import { IS_DEMO } from '../lib/config';
+import { persistStorage, useInstall } from '../lib/install';
 import { Avatar, Badge, Btn, Card, Chips, Empty, Field, inputCls, NumInput, Page, ProductImage, SectionTitle, Segmented, Sheet, toast, useSyncInfo } from '../components/ui';
 
 /** E8 — gestion du gérant (G2 à G5). Tout fonctionne sans Internet. */
@@ -357,6 +358,7 @@ export function PhonePage({ onClose }: { onClose: () => void }) {
   const { pending, online, lastSync } = useSyncInfo();
   const rejected = useLiveQuery(() => db.rejected.toArray(), [], []);
   const [busy, setBusy] = useState(false);
+  const inst = useInstall();
   const Row = ({ k, v }: { k: string; v: string }) => (
     <div className="flex justify-between gap-3 px-4 py-3 text-sm"><span className="text-ink-3">{k}</span><span className="text-right font-medium">{v}</span></div>
   );
@@ -369,10 +371,16 @@ export function PhonePage({ onClose }: { onClose: () => void }) {
         <Row k="Réseau" v={IS_DEMO ? 'Démo (local)' : online ? 'Connecté' : 'Hors ligne'} />
         <Row k="En attente d'envoi" v={String(pending)} />
         <Row k="Dernière synchro" v={lastSync ? dateTime(lastSync) : '—'} />
+        <Row k="Application installée" v={inst.installed ? 'Oui' : 'Non (ouverte dans le navigateur)'} />
+        <Row k="Prête sans Internet" v={inst.offlineReady ? 'Oui' : inst.preparing ? 'Téléchargement…' : 'Non'} />
+        <Row k="Données protégées" v={inst.persisted ? 'Oui' : inst.persisted === false ? 'Non' : '—'} />
         {syncState.lastError && <Row k="Dernier problème" v={syncState.lastError} />}
       </Card>
       {!IS_DEMO && <Btn size="lg" className="mt-4 w-full" disabled={busy || !online} icon={<RefreshCw size={18} />}
         onClick={async () => { setBusy(true); await syncNow(); setBusy(false); toast(syncState.lastError || 'Synchronisé', syncState.lastError ? 'err' : 'ok'); }}>Synchroniser maintenant</Btn>}
+      {inst.persisted === false && (
+        <Btn variant="secondary" className="mt-3 w-full" onClick={() => void persistStorage().then(() => toast('Demande envoyée au téléphone'))}>Protéger les données de ce téléphone</Btn>
+      )}
       {rejected.length > 0 && (
         <>
           <SectionTitle>Refusé par le serveur ({rejected.length})</SectionTitle>

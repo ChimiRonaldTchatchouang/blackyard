@@ -7,6 +7,7 @@ import { startSync, stopSync, setAfterPull, setDeviceRevokedHandler, syncNow } f
 import { hashPassword, newSalt, verifyPassword } from './crypto';
 import { logAction } from './actions';
 import type { DeviceMode, SessionUser } from './types';
+import { persistStorage } from './install';
 
 /**
  * Deux niveaux, pour que tout marche hors ligne sans ambiguïté :
@@ -118,6 +119,7 @@ export async function activateDevice(email: string, password: string) {
 }
 
 async function openSession(u: SessionUser) {
+  void persistStorage(); // les ventes ne doivent jamais être effacées par le téléphone
   writeJSON(USER_KEY, u);
   await logAction('connexion', `Connexion de ${u.name}`, u);
 }
